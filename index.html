@@ -1,0 +1,1049 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>键盘指法练习</title>
+<link rel="icon" href="favicon.ico">
+<style>
+/* 布局概念：单列工具页 —— 状态条 / 待打文本 / 带手位叠层的虚拟键盘 */
+:root{
+  --bg:#F6F5F2;
+  --surface:#FFFFFF;
+  --surface2:#EFEDE8;
+  --fg:#22201C;
+  --muted:#77726A;
+  --border:#DCD8D0;
+  --accent:#B4530A;
+  --ok:#2E7D43;
+  --err:#C2332D;
+  --key-bg:#FFFFFF;
+  --shadow:0 1px 2px rgba(34,32,28,.08),0 2px 6px rgba(34,32,28,.06);
+  /* 手指色板（双主题通用） */
+  --f-lp:#D64550; --f-lr:#E07A1F; --f-lm:#C9A50E; --f-li:#3E9A4E;
+  --f-t:#8A847B;
+  --f-ri:#129C8B; --f-rm:#2580C9; --f-rr:#5B5BD6; --f-rp:#B23A86;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#191714; --surface:#232019; --surface2:#2B2820; --fg:#ECE8E1;
+    --muted:#A19A8F; --border:#3B372E; --accent:#E88B3C;
+    --ok:#6FBF83; --err:#E5695F; --key-bg:#2B2820;
+    --shadow:0 1px 2px rgba(0,0,0,.35),0 2px 6px rgba(0,0,0,.25);
+    --f-lm:#D9B51C;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#191714; --surface:#232019; --surface2:#2B2820; --fg:#ECE8E1;
+  --muted:#A19A8F; --border:#3B372E; --accent:#E88B3C;
+  --ok:#6FBF83; --err:#E5695F; --key-bg:#2B2820;
+  --shadow:0 1px 2px rgba(0,0,0,.35),0 2px 6px rgba(0,0,0,.25);
+  --f-lm:#D9B51C;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px));
+  padding-block:56px 32px;
+  background:var(--bg);color:var(--fg);
+  font-family:Inter,"Segoe UI",system-ui,sans-serif;
+  display:flex;flex-direction:column;align-items:center;gap:16px;
+}
+.wrap{width:100%;max-width:1000px;display:flex;flex-direction:column;gap:16px;min-width:0}
+
+/* ── 顶部 */
+header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:20px;font-weight:700;margin:0;letter-spacing:.02em}
+header .sub{color:var(--muted);font-size:13px}
+.zoom-controls{position:fixed;top:12px;left:max(16px,env(safe-area-inset-left,0px));z-index:5;display:flex;align-items:center;gap:5px;background:var(--bg);border-radius:6px}
+.zoom-controls button{font:inherit;font-size:14px;color:var(--fg);background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:3px 8px;cursor:pointer}
+.zoom-controls button:disabled{opacity:.45;cursor:default}
+.zoom-controls output{width:5ch;text-align:center;font-size:13px;font-variant-numeric:tabular-nums}
+.levelbar{display:flex;gap:6px;flex-wrap:wrap}
+.level{
+  border:1px solid var(--border);background:var(--surface);color:var(--muted);
+  border-radius:999px;padding:5px 12px;font-size:13px;font-family:inherit;cursor:pointer;
+}
+.level:hover{color:var(--fg)}
+.level.active{background:var(--fg);color:var(--bg);border-color:var(--fg);font-weight:600}
+
+/* ── 统计 */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:8px 12px;min-width:0}
+.stat .k{font-size:11px;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
+.stat .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.3}
+.stat .v small{font-size:11px;font-weight:500;color:var(--muted);margin-left:2px}
+
+/* ── 待打文本 */
+.textbox{
+  background:var(--surface);border:1px solid var(--border);border-radius:12px;
+  padding:18px 20px;box-shadow:var(--shadow);
+}
+.sentence{font-size:clamp(18px,2.6vw,25px);line-height:1.65;text-align:center}
+.target-word{display:inline-block;vertical-align:top}
+.target-word strong{color:var(--accent)}
+.word-detail{display:block;font-size:12px;line-height:1.5;color:var(--muted)}
+.sentence-translation{margin:8px 0 0;font-size:14px;line-height:1.5;color:var(--muted)}
+.textline{
+  font-family:"JetBrains Mono",ui-monospace,Consolas,monospace;
+  font-size:clamp(17px,3.2vw,22px);line-height:2;letter-spacing:.06em;
+  word-break:break-all;min-height:2em;text-transform:uppercase;
+}
+.ch{border-radius:3px;padding:1px 0;transition:background .12s}
+.ch.done-ok{color:var(--ok)}
+.ch.done-err{color:var(--err);background:color-mix(in srgb,var(--err) 14%,transparent)}
+.ch.cur{background:var(--fg);color:var(--bg);animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{background:transparent;color:var(--fg)}}
+.ch.cur.done-err{background:var(--err);color:#fff;animation:none}
+.ch.cur.miss{background:var(--err);color:#fff;animation:none}
+.guess-form{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}
+.guess-form[hidden]{display:none}
+.guess-form select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:6px 10px}
+.guess-clock{min-width:3em;font-variant-numeric:tabular-nums;font-weight:700}
+.guess-status{font-size:13px;color:var(--muted)}
+.textmeta{display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:8px;flex-wrap:wrap}
+.practice-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.song-picker[hidden]{display:none}
+.music-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.music-controls[hidden]{display:none}
+.song-picker{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.song-picker select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:6px}
+.song-preview{font:inherit;font-size:13px;color:var(--fg);background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:6px 10px;cursor:pointer}
+.song-preview:disabled{opacity:.5;cursor:default}
+.song-volume{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--muted)}
+.song-volume input{width:80px;margin:0;accent-color:var(--accent)}
+.hint{font-size:12.5px;color:var(--muted)}
+.hint b{color:var(--fg)}
+button.primary{
+  border:none;background:var(--accent);color:#fff;border-radius:8px;
+  padding:7px 16px;font-size:13.5px;font-weight:600;font-family:inherit;cursor:pointer;
+}
+button.primary:hover{filter:brightness(1.08)}
+
+/* ── 手位图 */
+.hands{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden;border-radius:14px}
+.handart{
+  position:absolute;left:8%;width:78%;
+  top:calc(13px + 3 * (var(--key-height) + var(--key-gap)));
+  height:calc(6 * var(--key-height));
+}
+.handart img,.hands>canvas{display:block;width:100%;height:100%;opacity:.48}
+.hands>canvas{position:absolute;inset:0}
+.hands>canvas[hidden]{display:none}
+.handart.animating img{opacity:0}
+.fingertip{
+  position:absolute;left:var(--x);top:var(--y);width:clamp(18px,3cqw,27px);
+  aspect-ratio:1;border:2px solid var(--fc);border-radius:50%;
+  background:color-mix(in srgb,var(--fc) 32%,transparent);
+  box-shadow:0 0 0 1px var(--surface);
+  transform:translate(-50%,-50%);opacity:0;transition:opacity .15s;
+}
+.fingertip.on{opacity:1}
+.legend{display:flex;gap:5px 12px;flex-wrap:wrap;justify-content:center}
+.legend .chip{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--muted)}
+.legend .chip i{width:10px;height:10px;border-radius:50%;display:inline-block}
+
+/* ── 下一键提示 */
+.nextkey{
+  display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;
+  background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 16px;
+}
+.nextkey .cap{
+  min-width:44px;height:44px;border-radius:8px;display:flex;align-items:center;justify-content:center;
+  font-family:"JetBrains Mono",monospace;font-size:20px;font-weight:700;color:#fff;
+  box-shadow:var(--shadow);animation:pop 1.2s ease-in-out infinite;
+}
+@keyframes pop{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+.nextkey .who{display:flex;align-items:center;gap:8px;font-size:14px}
+.nextkey .dot{width:12px;height:12px;border-radius:50%}
+.nextkey .note{font-size:12.5px;color:var(--muted)}
+
+/* ── 键盘 */
+.kbshell{width:100%;overflow-x:auto}
+.kbstage{
+  position:relative;min-width:660px;container-type:inline-size;
+  --key-height:clamp(38px,5cqw,46px);--key-gap:5px;
+}
+.kb{
+  display:flex;flex-direction:column;gap:var(--key-gap);
+  background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:12px;
+  box-shadow:var(--shadow);
+}
+.kbrow{display:flex;gap:var(--key-gap);height:var(--key-height)}
+.key{
+  flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  border-radius:7px;border:1px solid color-mix(in srgb,var(--kc) 40%,var(--border));
+  background:color-mix(in srgb,var(--kc) 9%,var(--key-bg));
+  color:var(--fg);font-family:"JetBrains Mono",monospace;font-weight:500;
+  font-size:clamp(10px,1.6vw,14px);position:relative;user-select:none;
+  transition:transform .08s,background .12s;
+}
+.key .sub{font-size:.62em;color:var(--muted);line-height:1;margin-top:2px}
+.key.homerow::after{
+  content:"";position:absolute;bottom:4px;width:16px;height:3px;border-radius:2px;
+  background:color-mix(in srgb,var(--kc) 70%,transparent);
+}
+.key.next{
+  background:var(--kc);color:#fff;border-color:var(--kc);
+  transform:translateY(-4px) scale(1.08);z-index:2;
+  box-shadow:0 5px 14px color-mix(in srgb,var(--kc) 55%,transparent);
+  animation:pop 1.2s ease-in-out infinite;
+}
+.key.next .sub{color:rgba(255,255,255,.85)}
+.key.next.homerow::after{background:rgba(255,255,255,.9)}
+.key.mod{border-color:var(--border);background:var(--surface2);color:var(--muted)}
+.key.mod,.key.space{font-family:inherit;font-weight:600;font-size:clamp(8px,1.2vw,11px)}
+.key.pressed{transform:translateY(1px) scale(.96);background:color-mix(in srgb,var(--kc,var(--fg)) 45%,var(--key-bg))}
+.key.wide{flex:6 1 0}
+footer{color:var(--muted);font-size:12px;text-align:center;line-height:1.7}
+kbd{
+  font-family:"JetBrains Mono",monospace;font-size:.92em;padding:1px 5px;border-radius:4px;
+  border:1px solid var(--border);background:var(--surface2);
+}
+@media (prefers-reduced-motion:reduce){.key.next,.nextkey .cap,.ch.cur{animation:none}}
+</style>
+
+<div class="zoom-controls" id="zoomControls" role="group" aria-label="页面缩放">
+      <button type="button" id="zoomOut" aria-label="缩小页面">−</button>
+      <output id="zoomValue" aria-label="当前比例">100%</output>
+      <button type="button" id="zoomIn" aria-label="放大页面">+</button>
+      <button type="button" id="zoomReset" disabled>还原</button>
+</div>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>键盘指法练习</h1>
+      <div class="sub">手指放在基准键位，眼睛看文本，不看键盘</div>
+    </div>
+    <div class="levelbar" id="levelbar"></div>
+  </header>
+
+  <div class="stats">
+    <div class="stat"><div class="k">速度</div><div class="v"><span id="stWpm">0</span><small>WPM</small></div></div>
+    <div class="stat"><div class="k">正确率</div><div class="v" id="stAcc">100%</div></div>
+    <div class="stat"><div class="k">进度</div><div class="v" id="stProg">0%</div></div>
+    <div class="stat"><div class="k">用时</div><div class="v" id="stTime">0:00</div></div>
+  </div>
+
+  <div class="textbox">
+    <div class="sentence" id="sentence" lang="en" hidden></div>
+    <div class="textline" id="textline"></div>
+    <form class="guess-form" id="guessForm" hidden>
+      <span class="guess-clock" id="guessClock">1:30</span>
+      <select id="guessTitle" aria-label="歌名" required></select>
+      <button type="submit" class="primary">提交歌名</button>
+      <span class="guess-status" id="guessStatus" role="status"></span>
+    </form>
+    <div class="textmeta">
+      <div class="hint" id="texthint"></div>
+      <div class="practice-controls">
+        <label class="song-picker" id="repeatControl" hidden>每键次数
+          <select id="repeatCount">
+            <option value="10">10 次</option>
+            <option value="30" selected>30 次</option>
+            <option value="50">50 次</option>
+          </select>
+        </label>
+        <div class="music-controls" id="musicControls">
+        <label class="song-picker">敲键旋律
+          <select id="song">
+            <option value="twinkle">一闪一闪亮晶晶</option>
+            <option value="ode">欢乐颂</option>
+            <option value="tigers">两只老虎</option>
+            <option value="bridge">伦敦桥</option>
+            <option value="rowboat">划船歌</option>
+            <option value="">静音</option>
+          </select>
+        </label>
+        <button class="song-preview" id="previewSong" type="button" aria-pressed="false">试听</button>
+        <label class="song-volume">音量
+          <input id="songVolume" type="range" min="0" max="100" value="80">
+        </label>
+        </div>
+        <button class="primary" id="btnRestart">换一段</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="nextkey" id="nextkey">
+    <div class="cap" id="nkCap"></div>
+    <div class="who"><span class="dot" id="nkDot"></span><b id="nkFinger"></b></div>
+    <div class="note" id="nkNote"></div>
+  </div>
+
+  <div class="kbshell">
+    <div class="kbstage">
+      <div class="kb" id="kb"></div>
+      <div class="hands">
+        <div class="handart" id="hands">
+          <img src="hands.png" alt="俯视的双手手位图">
+          <canvas width="768" height="512" hidden aria-hidden="true"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <footer>
+    直接敲击物理键盘即可输入。按 <kbd>Tab</kbd> / <kbd>Esc</kbd> 可换一段。
+  </footer>
+</div>
+
+<script>
+/* ── 手指定义 ────────────────────────────── */
+const FINGERS = {
+  LP:{name:"左手小指", color:"var(--f-lp)"},
+  LR:{name:"左手无名指", color:"var(--f-lr)"},
+  LM:{name:"左手中指", color:"var(--f-lm)"},
+  LI:{name:"左手食指", color:"var(--f-li)"},
+  T :{name:"拇指",     color:"var(--f-t)"},
+  RI:{name:"右手食指", color:"var(--f-ri)"},
+  RM:{name:"右手中指", color:"var(--f-rm)"},
+  RR:{name:"右手无名指", color:"var(--f-rr)"},
+  RP:{name:"右手小指", color:"var(--f-rp)"},
+};
+
+/* char -> finger 映射（QWERTY 标准指法） */
+const KEYMAP = {};
+const assign = (fid, chars) => chars.forEach(c => KEYMAP[c] = fid);
+assign("LP", "`1qaz".split(""));
+assign("LR", "2wsx".split(""));
+assign("LM", "3edc".split(""));
+assign("LI", "45rtfgvb".split(""));
+assign("RI", "67yuhjnm".split(""));
+assign("RM", "8ik,".split(""));
+assign("RR", "9ol.".split(""));
+assign("RP", "0-=p[]';/\\".split(""));
+KEYMAP[" "] = "T";
+
+/* ── 键盘布局（完整 ANSI 布局） ───────────── */
+const MOD = (c,l,w=1)=>({c,mod:true,l,w});
+const CH  = (c,w=1)=>({c,w});
+const KB_ROWS = [
+  [MOD("Escape","Esc"),MOD("F1"),MOD("F2"),MOD("F3"),MOD("F4"),MOD("F5"),MOD("F6"),MOD("F7"),MOD("F8"),MOD("F9"),MOD("F10"),MOD("F11"),MOD("F12")],
+  [CH("`"),CH("1"),CH("2"),CH("3"),CH("4"),CH("5"),CH("6"),CH("7"),CH("8"),CH("9"),CH("0"),CH("-"),CH("="),MOD("Backspace","Backspace",2,"RP")],
+  [MOD("Tab","Tab",1.5,"LP"),CH("q"),CH("w"),CH("e"),CH("r"),CH("t"),CH("y"),CH("u"),CH("i"),CH("o"),CH("p"),CH("["),CH("]"),CH("\\",1.5)],
+  [MOD("CapsLock","Caps",1.8,"LP"),CH("a"),CH("s"),CH("d"),CH("f"),CH("g"),CH("h"),CH("j"),CH("k"),CH("l"),CH(";"),CH("'"),MOD("Enter","Enter",2.2,"RP")],
+  [MOD("ShiftLeft","Shift",2.4,"LP"),CH("z"),CH("x"),CH("c"),CH("v"),CH("b"),CH("n"),CH("m"),CH(","),CH("."),CH("/"),MOD("ShiftRight","Shift",2.4,"RP")],
+  [MOD("ControlLeft","Ctrl",1.3),MOD("MetaLeft","Win",1.3),MOD("AltLeft","Alt",1.3),{c:" ",w:7,l:"空格"},MOD("AltRight","Alt",1.3),MOD("MetaRight","Win",1.3),MOD("ContextMenu","菜单",1.3),MOD("ControlRight","Ctrl",1.3)],
+];
+const SHIFT_SUB = {"`":"~","1":"!","2":"@","3":"#","4":"$","5":"%","6":"^","7":"&","8":"*","9":"(","0":")","-":"_","=":"+","[":"{","]":"}",";":":","'":'"',",":"<",".":">","/":"?"};
+const HOME = new Set("asdfjkl;".split(""));
+
+/* ── 练习等级 ────────────────────────────── */
+const LEVELS = [
+  {name:"手指定位", placement:true},
+  {name:"基准键位", chars:"asdfjkl;"},
+  {name:"基准 + G H", chars:"asdfghjkl"},
+  {name:"上排键", chars:"qwertyuiopasdfghjkl"},
+  {name:"下排键", chars:"zxcvbnmasdfghjkl"},
+  {name:"全字母", chars:"abcdefghijklmnopqrstuvwxyz"},
+  {name:"英文单词", words:true},
+  {name:"猜歌", guess:true},
+];
+const wordLessons = [
+  {sentence:"I enjoy reading before bed.", translation:"我喜欢睡前读书。", words:{enjoy:["/ɪnˈdʒɔɪ/","喜欢"],reading:["/ˈriːdɪŋ/","阅读"]}},
+  {sentence:"We walk across the bridge every morning.", translation:"我们每天早上都走过这座桥。", words:{bridge:["/brɪdʒ/","桥"],morning:["/ˈmɔːrnɪŋ/","早晨"]}},
+  {sentence:"Please close the window before you leave.", translation:"离开前请把窗户关上。", words:{window:["/ˈwɪndoʊ/","窗户"],leave:["/liːv/","离开"]}},
+  {sentence:"The garden is quiet after the rain.", translation:"雨后的花园很安静。", words:{garden:["/ˈɡɑːrdən/","花园"],quiet:["/ˈkwaɪət/","安静的"]}},
+  {sentence:"Can you bring a pencil to class?", translation:"你能带一支铅笔来上课吗？", words:{pencil:["/ˈpensəl/","铅笔"]}},
+  {sentence:"My friend sent me a picture yesterday.", translation:"我朋友昨天发给我一张照片。", words:{picture:["/ˈpɪktʃər/","照片"],yesterday:["/ˈjestərdeɪ/","昨天"]}},
+  {sentence:"They shared a delicious meal together.", translation:"他们一起吃了一顿美味的饭。", words:{delicious:["/dɪˈlɪʃəs/","美味的"],meal:["/miːl/","一餐"]}},
+  {sentence:"We watched the clouds move across the sky.", translation:"我们看着云朵飘过天空。", words:{clouds:["/klaʊdz/","云朵"],sky:["/skaɪ/","天空"]}},
+];
+
+/* ── 状态 ────────────────────────────────── */
+const S = {level:0, text:"", pos:0, ok:0, err:0, t0:null, timer:null, done:false};
+
+/* ── 渲染：等级按钮 ──────────────────────── */
+const levelbar = document.getElementById("levelbar");
+const zoomControls = document.getElementById("zoomControls");
+const zoomOut = document.getElementById("zoomOut");
+const zoomIn = document.getElementById("zoomIn");
+const zoomReset = document.getElementById("zoomReset");
+let zoomPercent = 100;
+function setPageZoom(percent){
+  zoomPercent = Math.max(70,Math.min(160,percent));
+  document.querySelector(".wrap").style.zoom = zoomPercent / 100;
+  document.getElementById("zoomValue").value = zoomPercent + "%";
+  zoomOut.disabled = zoomPercent === 70;
+  zoomIn.disabled = zoomPercent === 160;
+  zoomReset.disabled = zoomPercent === 100;
+  refreshPose();
+}
+zoomOut.onclick = ()=>setPageZoom(zoomPercent - 10);
+zoomIn.onclick = ()=>setPageZoom(zoomPercent + 10);
+zoomReset.onclick = ()=>setPageZoom(100);
+zoomControls.addEventListener("click", e=>{
+  if(e.detail && e.target.tagName === "BUTTON") e.target.blur();
+});
+LEVELS.forEach((lv,i)=>{
+  const b = document.createElement("button");
+  b.className = "level"; b.textContent = lv.name;
+  b.onclick = ()=>{ setLevel(i); };
+  levelbar.appendChild(b);
+});
+function setLevel(i){
+  S.level = i;
+  [...levelbar.children].forEach((b,j)=>b.classList.toggle("active", j===i));
+  newRound();
+}
+
+/* ── 渲染：键盘 ──────────────────────────── */
+const kb = document.getElementById("kb");
+const keyEls = {};
+function buildKeyboard(){
+  kb.innerHTML = "";
+  KB_ROWS.forEach(row=>{
+    const r = document.createElement("div"); r.className = "kbrow";
+    row.forEach(k=>{
+      const ch = k.c;
+      const fid = KEYMAP[ch] ?? k.fc;
+      const el = document.createElement("div");
+      el.className = "key" + (k.mod && !k.fc ? " mod" : "") + (HOME.has(ch) ? " homerow" : "");
+      el.classList.toggle("space", ch === " ");
+      el.style.flexGrow = k.w;
+      if(fid) el.style.setProperty("--kc", FINGERS[fid].color);
+      const isLetter = ch && ch.length === 1 && /[a-z]/i.test(ch);
+      const label = k.l ?? (isLetter ? ch.toUpperCase() : ch);
+      el.innerHTML = `<span>${esc(label)}</span>` + (SHIFT_SUB[ch] ? `<span class="sub">${esc(SHIFT_SUB[ch])}</span>` : "");
+      if(ch) keyEls[ch] = el;
+      r.appendChild(el);
+    });
+    kb.appendChild(r);
+  });
+}
+const esc = s => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+
+/* ── 渲染：双手 ──────────────────────────── */
+const handsEl = document.getElementById("hands");
+const fingerEls = {};
+const handImage = handsEl.querySelector("img");
+const poseCanvas = handsEl.querySelector("canvas");
+handsEl.before(poseCanvas);
+const poseContext = poseCanvas.getContext("2d");
+const handCanvas = document.createElement("canvas");
+handCanvas.width = 768;
+handCanvas.height = 512;
+const handContext = handCanvas.getContext("2d");
+const fingerPresses = new Map();
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+let handFrame = null;
+let reachKey = null;
+let reachFinger = null;
+function refreshPose(){
+  if(handImage.naturalWidth && handFrame === null) handFrame = requestAnimationFrame(renderHandMotion);
+}
+handImage.addEventListener("load",refreshPose);
+new ResizeObserver(refreshPose).observe(handsEl);
+function buildHands(){
+  // Fingernail centers in the hand image, as percentages of its dimensions.
+  const fingertips = [
+    ["LP",10,12], ["LR",20,7], ["LM",29,5], ["LI",37,9],
+    ["RI",62,9], ["RM",71,5], ["RR",79,7], ["RP",89,12],
+    ["T",45,44], ["T",55,44],
+  ];
+  fingertips.forEach(([fid,x,y])=>{
+    const tip = document.createElement("span");
+    tip.className = "fingertip";
+    tip.setAttribute("aria-hidden", "true");
+    tip.style.setProperty("--x", x + "%");
+    tip.style.setProperty("--y", y + "%");
+    tip.style.setProperty("--fc", FINGERS[fid].color);
+    handsEl.appendChild(tip);
+    (fingerEls[fid] ??= []).push({tip,x,y});
+  });
+  document.getElementById("legend").innerHTML = Object.values(FINGERS)
+    .map(f=>`<span class="chip"><i style="background:${f.color}"></i>${f.name}</span>`).join("");
+}
+function setHand(fid,ch){
+  if(reachFinger){
+    reachFinger.tip.style.marginLeft = "";
+    reachFinger.tip.style.marginTop = "";
+  }
+  reachKey = ch && ch !== " " && !HOME.has(ch) ? keyEls[ch] : null;
+  reachFinger = reachKey ? fingerEls[fid]?.[0] : null;
+  handsEl.querySelectorAll(".fingertip.on").forEach(f=>f.classList.remove("on"));
+  fingerEls[fid]?.forEach(({tip})=>tip.classList.add("on"));
+  refreshPose();
+}
+
+function drawBentFinger(finger, distance){
+  const {width,height} = handCanvas;
+  const center = Math.round(width * finger.x / 100);
+  const joint = Math.round(height * finger.y / 100);
+  const radius = Math.round(width * .039);
+  const top = Math.max(0, joint - Math.round(height * .12));
+  const bottom = joint + Math.round(height * .25);
+  const scaleX = handImage.naturalWidth / width;
+  const scaleY = handImage.naturalHeight / height;
+
+  // Replace each strip in place, stretching above the fingertip and
+  // compressing below it so the surrounding hand stays attached.
+  for(let x = center - radius; x < center + radius; x += 3){
+    const strip = Math.min(3, center + radius - x);
+    const weight = .5 + .5 * Math.cos(Math.PI * (x + strip / 2 - center) / radius);
+    const moved = joint + Math.round(distance * weight);
+    if(moved === joint) continue;
+    handContext.clearRect(x, top, strip, bottom - top);
+    handContext.drawImage(handImage, x * scaleX, top * scaleY, strip * scaleX, (joint - top) * scaleY,
+      x, top, strip, moved - top);
+    handContext.drawImage(handImage, x * scaleX, joint * scaleY, strip * scaleX, (bottom - joint) * scaleY,
+      x, moved, strip, bottom - moved);
+  }
+}
+
+function renderHandMotion(now){
+  const {width,height} = handCanvas;
+  handContext.clearRect(0, 0, width, height);
+  handContext.drawImage(handImage, 0, 0, width, height);
+  const scale = height / handsEl.clientHeight;
+  for(const [finger,start] of fingerPresses){
+    const progress = (now - start) / 320;
+    if(progress >= 1 || reduceMotion.matches){
+      finger.tip.style.removeProperty("translate");
+      finger.tip.style.removeProperty("opacity");
+      fingerPresses.delete(finger);
+      continue;
+    }
+    const depth = Math.max(0, Math.min(progress / .18, 1, (1 - progress) / .52));
+    const shift = 14 * depth;
+    drawBentFinger(finger, shift * scale);
+    finger.tip.style.translate = `0 ${shift}px`;
+    finger.tip.style.opacity = String(Math.min(1, (1 - progress) * 4));
+  }
+  const showPose = Boolean(reachFinger || fingerPresses.size);
+  handsEl.classList.toggle("animating", showPose);
+  poseCanvas.hidden = !showPose;
+  if(showPose) drawHandPose();
+  handFrame = fingerPresses.size ? requestAnimationFrame(renderHandMotion) : null;
+}
+
+function drawHandPose(){
+  const stage = poseCanvas.parentElement.getBoundingClientRect();
+  const art = handsEl.getBoundingClientRect();
+  const ratio = window.devicePixelRatio || 1;
+  const w = Math.round(stage.width * ratio), h = Math.round(stage.height * ratio);
+  if(poseCanvas.width !== w || poseCanvas.height !== h){
+    poseCanvas.width = w; poseCanvas.height = h;
+  }
+  poseContext.setTransform(ratio,0,0,ratio,0,0);
+  poseContext.clearRect(0,0,stage.width,stage.height);
+  const left = art.left-stage.left, top = art.top-stage.top;
+  if(!reachFinger){
+    poseContext.drawImage(handCanvas,left,top,art.width,art.height);
+    return;
+  }
+  const key = reachKey.getBoundingClientRect();
+  const dx = key.left+key.width/2 - (art.left+art.width*reachFinger.x/100);
+  const dy = key.top+key.height/2 - (art.top+art.height*reachFinger.y/100);
+  reachFinger.tip.style.marginLeft = dx/(zoomPercent/100)+"px";
+  reachFinger.tip.style.marginTop = dy/(zoomPercent/100)+"px";
+  const half = handCanvas.width/2;
+  const side = reachFinger.x < 50 ? 0 : 1;
+  const other = 1-side;
+  poseContext.drawImage(handCanvas,other*half,0,half,handCanvas.height,
+    left+other*art.width/2,top,art.width/2,art.height);
+  // Bend the active hand toward the key while keeping its wrist anchored.
+  const tipY = handCanvas.height*reachFinger.y/100;
+  const weight = y=>Math.min(1,(handCanvas.height-y)/(handCanvas.height-tipY));
+  for(let y=0;y<handCanvas.height;y+=4){
+    const a=weight(y), b=weight(y+4);
+    const y1=Math.round((top+y/handCanvas.height*art.height+dy*a)*ratio)/ratio;
+    const y2=Math.round((top+(y+4)/handCanvas.height*art.height+dy*b)*ratio)/ratio;
+    poseContext.drawImage(handCanvas,side*half,y,half,4,
+      left+side*art.width/2+dx*a,y1,art.width/2,y2-y1);
+  }
+}
+
+function pressFinger(fid){
+  const finger = fingerEls[fid]?.[0];
+  if(!finger || !handContext || !handImage.naturalWidth || reduceMotion.matches) return;
+  fingerPresses.set(finger, performance.now());
+  if(handFrame === null) handFrame = requestAnimationFrame(renderHandMotion);
+}
+
+/* ── 生成练习文本 ────────────────────────── */
+const rnd = a => a[Math.floor(Math.random()*a.length)];
+const repeatCount = document.getElementById("repeatCount");
+const placementRows = [
+  {name:"基准排", keys:"fjdksla;gh"},
+  {name:"上排", keys:"qwertyuiop"},
+  {name:"下排", keys:"zxcvbnm"},
+  {name:"空格", keys:" "},
+];
+let placementRepeats = Number(repeatCount.value);
+repeatCount.addEventListener("change", ()=>{
+  placementRepeats = Number(repeatCount.value);
+  newRound();
+  if(!repeatCount.matches(":focus-visible")) repeatCount.blur();
+});
+function genText(lv){
+  if(lv.placement) return placementRows.flatMap(row=>[...row.keys].map(key=>key.repeat(placementRepeats))).join("");
+  const chars = lv.chars.split("");
+  const out = [];
+  for(let w=0; w<9; w++){
+    let word = "";
+    const n = 3 + Math.floor(Math.random()*3);
+    for(let i=0;i<n;i++) word += rnd(chars);
+    out.push(word);
+  }
+  return out.join(" ");
+}
+
+/* ── 渲染：文本与下一键 ──────────────────── */
+const textline = document.getElementById("textline");
+const sentenceEl = document.getElementById("sentence");
+const textHint = document.getElementById("texthint");
+const wordRepetitions = 3;
+let lastWordLesson;
+let wordTargets = [];
+let nextWordLessonTimer;
+
+function startWordLesson(){
+  const lesson = rnd(wordLessons.filter(entry=>entry !== lastWordLesson));
+  lastWordLesson = lesson;
+  sentenceEl.replaceChildren();
+  wordTargets = [];
+  let input = "";
+  lesson.sentence.split(/([a-z]+)/i).forEach(text=>{
+    const word = text.toLowerCase();
+    if(!Object.hasOwn(lesson.words, word)){
+      sentenceEl.append(text);
+      return;
+    }
+    const [phonetic,meaning] = lesson.words[word];
+    const target = document.createElement("span");
+    target.className = "target-word";
+    const label = document.createElement("strong");
+    const letters = [...text].map(char=>{
+      const letter = document.createElement("span");
+      letter.className = "ch";
+      letter.textContent = char;
+      label.appendChild(letter);
+      return letter;
+    });
+    const start = input.length;
+    input += word.repeat(wordRepetitions);
+    wordTargets.push({word,letters,start,end:input.length});
+    const pronunciation = document.createElement("span");
+    pronunciation.className = "word-detail";
+    pronunciation.textContent = phonetic;
+    const translation = document.createElement("span");
+    translation.className = "word-detail";
+    translation.lang = "zh-CN";
+    translation.textContent = meaning;
+    target.append(label, pronunciation, translation);
+    sentenceEl.appendChild(target);
+  });
+  const translation = document.createElement("p");
+  translation.className = "sentence-translation";
+  translation.lang = "zh-CN";
+  translation.textContent = lesson.translation;
+  sentenceEl.appendChild(translation);
+  return input;
+}
+
+function renderWordLesson(){
+  for(const {word,letters,start,end} of wordTargets){
+    const attempt = Math.min(wordRepetitions - 1, Math.max(0, Math.floor((S.pos - start) / word.length)));
+    letters.forEach((letter,i)=>{
+      const index = start + attempt * word.length + i;
+      letter.classList.toggle("done-ok", index < S.pos && !S.marks[index]);
+      letter.classList.toggle("done-err", index < S.pos && Boolean(S.marks[index]));
+      letter.classList.toggle("cur", index === S.pos);
+    });
+    if(S.pos >= start && S.pos < end){
+      textHint.textContent = `练习 ${word} · 第 ${attempt + 1} / ${wordRepetitions} 遍`;
+    }
+  }
+}
+
+function pronounceCompletedWord(){
+  const target = wordTargets.find(({start,end})=>S.pos > start && S.pos <= end);
+  if(!target || (S.pos - target.start) % target.word.length !== 0) return;
+  if(!window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+  const utterance = new SpeechSynthesisUtterance(target.word);
+  utterance.lang = "en-US";
+  utterance.rate = .9;
+  window.speechSynthesis.speak(utterance);
+}
+
+function renderText(){
+  if(LEVELS[S.level].words){
+    renderWordLesson();
+    return;
+  }
+  textline.innerHTML = "";
+  const placement = LEVELS[S.level].placement;
+  const groupStart = placement ? Math.floor(Math.min(S.pos,S.text.length-1) / placementRepeats) * placementRepeats : 0;
+  if(placement && S.pos < S.text.length){
+    const key = S.text[S.pos];
+    const label = key === " " ? "空格" : key.toUpperCase();
+    const row = placementRows.find(row=>row.keys.includes(key));
+    textHint.textContent = `${row.name} · 用${FINGERS[KEYMAP[key]].name}按 ${label}，每次松开再按 · 已完成 ${S.pos-groupStart}/${placementRepeats} 次`;
+  }
+  [...S.text].forEach((ch,i)=>{
+    if(placement && (i < groupStart || i >= groupStart + placementRepeats)) return;
+    const s = document.createElement("span");
+    s.className = "ch";
+    if(i < S.pos) s.classList.add(S.marks[i] ? "done-err" : "done-ok");
+    if(i === S.pos) s.classList.add("cur");
+    if(i === S.pos && (guessRound?.miss || (placement && S.marks[i]))) s.classList.add("miss");
+    s.textContent = ch === " " ? "␣" : ch;
+    textline.appendChild(s);
+  });
+}
+function updateNext(){
+  document.querySelectorAll(".key.next").forEach(k=>k.classList.remove("next"));
+  const nk = document.getElementById("nextkey");
+  if(S.done || S.pos >= S.text.length){ nk.style.visibility = "hidden"; setHand(null); return; }
+  nk.style.visibility = "visible";
+  const ch = S.text[S.pos];
+  const fid = KEYMAP[ch.toLowerCase()] ?? "T";
+  const f = FINGERS[fid];
+  const cap = document.getElementById("nkCap");
+  cap.textContent = ch === " " ? "␣ 空格" : ch;
+  cap.style.background = f.color;
+  document.getElementById("nkDot").style.background = f.color;
+  document.getElementById("nkFinger").textContent = f.name;
+  document.getElementById("nkNote").textContent =
+    ch === " " ? "任意拇指按空格，手指回到基准键位" :
+    (HOME.has(ch.toLowerCase()) ? "基准键位，手指不需要移动" : "从基准键位出发，按完立即回到原位");
+  if(keyEls[ch.toLowerCase()]) keyEls[ch.toLowerCase()].classList.add("next");
+  setHand(fid,ch);
+}
+
+/* ── 统计 ────────────────────────────────── */
+const fmt = s => `${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,"0")}`;
+function updateStats(){
+  const el = id => document.getElementById(id);
+  const elapsed = S.t0 ? (Date.now()-S.t0)/1000 : 0;
+  el("stWpm").textContent = elapsed > 0 ? Math.round((S.ok/5)/(elapsed/60)) : 0;
+  const tot = S.ok + S.err;
+  el("stAcc").textContent = tot ? Math.round(S.ok/tot*100) + "%" : "100%";
+  el("stProg").textContent = S.text.length ? Math.round(S.pos/S.text.length*100) + "%" : "0%";
+  el("stTime").textContent = fmt(elapsed);
+  if(guessRound) updateGuessClock();
+}
+
+/* ── 敲键旋律 ────────────────────────────── */
+const songs = {
+  tigers: [
+    60,62,64,60, 60,62,64,60, 64,65,67, 64,65,67,
+    67,69,67,65,64,60, 67,69,67,65,64,60, 60,55,60, 60,55,60,
+  ],
+  bridge: [
+    67,69,67,65,64,65,67, 62,64,65, 64,65,67,
+    67,69,67,65,64,65,67, 62,67,64,60,
+  ],
+  rowboat: [
+    60,60,60,62,64, 64,62,64,65,67,
+    72,72,72, 67,67,67, 64,64,64, 60,60,60, 67,65,64,62,60,
+  ],
+  twinkle: [
+    60,60,67,67,69,69,67, 65,65,64,64,62,62,60,
+    67,67,65,65,64,64,62, 67,67,65,65,64,64,62,
+    60,60,67,67,69,69,67, 65,65,64,64,62,62,60,
+  ],
+  ode: [
+    64,64,65,67,67,65,64,62,60,60,62,64,64,62,62,
+    64,64,65,67,67,65,64,62,60,60,62,64,62,60,60,
+    62,62,64,60,62,64,65,64,60,62,64,65,64,62,60,62,55,
+    64,64,65,67,67,65,64,62,60,60,62,64,62,60,60,
+  ],
+};
+const guessSongs = [
+  {title:"两只老虎", notes:songs.tigers},
+  {title:"伦敦桥", notes:songs.bridge},
+  {title:"划船歌", notes:songs.rowboat},
+  {title:"一闪一闪亮晶晶", notes:songs.twinkle},
+  {title:"欢乐颂", notes:songs.ode},
+  {title:"生日快乐歌", notes:[
+    60,60,62,60,65,64, 60,60,62,60,67,65,
+    60,60,72,69,65,64,62, 70,70,69,65,67,65,
+  ]},
+  {title:"玛丽有只小羊羔", notes:[
+    64,62,60,62,64,64,64, 62,62,62,67,67,67,
+    64,62,60,62,64,64,64,64,62,62,64,62,60,
+  ]},
+];
+const songPicker = document.getElementById("song");
+const previewButton = document.getElementById("previewSong");
+const songVolume = document.getElementById("songVolume");
+const previewBeats = {
+  tigers: {10:2,13:2,14:.5,15:.5,16:.5,17:.5,20:.5,21:.5,22:.5,23:.5,28:2,31:2},
+  bridge: {0:1.5,1:.5,6:2,9:2,12:2,13:1.5,14:.5,19:2,20:2,21:2,23:3},
+  rowboat: [2,2,1.5,.5,2, 1.5,.5,1,1,2, ...Array(12).fill(2/3), 1.5,.5,1.5,.5,2],
+  twinkle: {6:2,13:2,20:2,27:2,34:2,41:2},
+  ode: {12:1.5,13:.5,14:2,27:1.5,28:.5,29:2,34:.5,35:.5,38:.5,39:.5,45:1.5,46:.5,59:1.5,60:.5,61:2},
+};
+let noteIndex = 0;
+let audio;
+let masterVolume;
+let previewNotes = [];
+songPicker.addEventListener("change", ()=>{
+  stopPreview();
+  noteIndex = 0;
+  previewButton.disabled = !songPicker.value || !window.AudioContext;
+  if(!songPicker.matches(":focus-visible")) songPicker.blur();
+});
+previewButton.disabled = !window.AudioContext;
+songVolume.addEventListener("input", ()=>{
+  if(masterVolume) masterVolume.gain.setTargetAtTime(songVolume.value / 100, audio.currentTime, .02);
+});
+
+function startAudio(){
+  if(!window.AudioContext) return false;
+  if(!audio){
+    audio = new AudioContext();
+    masterVolume = audio.createGain();
+    masterVolume.gain.value = songVolume.value / 100;
+    masterVolume.connect(audio.destination);
+  }
+  if(audio.state !== "running") audio.resume().catch(()=>{});
+  return true;
+}
+
+function scheduleNote(note, time, duration){
+  const oscillator = audio.createOscillator();
+  const volume = audio.createGain();
+  oscillator.type = "triangle";
+  oscillator.frequency.value = 440 * 2 ** ((note - 69) / 12);
+  volume.gain.setValueAtTime(0, time);
+  volume.gain.linearRampToValueAtTime(.24, time + .008);
+  volume.gain.exponentialRampToValueAtTime(.083, time + duration * .65);
+  volume.gain.exponentialRampToValueAtTime(.001, time + duration);
+  oscillator.connect(volume).connect(masterVolume);
+  oscillator.start(time);
+  oscillator.stop(time + duration);
+  return oscillator;
+}
+
+function setPreviewPlaying(playing){
+  previewButton.textContent = playing ? "停止试听" : "试听";
+  previewButton.setAttribute("aria-pressed", String(playing));
+}
+
+function stopPreview(){
+  const pending = previewNotes;
+  previewNotes = [];
+  pending.forEach(note=>note.stop());
+  setPreviewPlaying(false);
+}
+
+previewButton.addEventListener("click", ()=>{
+  if(!previewButton.matches(":focus-visible")) previewButton.blur();
+  if(previewNotes.length){
+    stopPreview();
+    return;
+  }
+  const song = songPicker.value;
+  if(!songs[song] || !startAudio()) return;
+  let time = audio.currentTime + .03;
+  const scheduled = songs[song].map((note,i)=>{
+    const interval = .38 * (previewBeats[song][i] ?? 1);
+    const oscillator = scheduleNote(note, time, interval * .95);
+    time += interval;
+    return oscillator;
+  });
+  previewNotes = scheduled;
+  setPreviewPlaying(true);
+  scheduled.at(-1).onended = ()=>{
+    if(previewNotes !== scheduled) return;
+    previewNotes = [];
+    setPreviewPlaying(false);
+  };
+});
+
+function playNextNote(){
+  const notes = songs[songPicker.value];
+  if(!notes || !startAudio()) return;
+  if(previewNotes.length) stopPreview();
+  scheduleNote(notes[noteIndex], audio.currentTime, .23);
+  noteIndex = (noteIndex + 1) % notes.length;
+}
+
+/* ── 限时猜歌 ────────────────────────────── */
+const guessForm = document.getElementById("guessForm");
+const guessTitle = document.getElementById("guessTitle");
+const guessSubmit = guessForm.querySelector("button");
+const guessStatus = document.getElementById("guessStatus");
+const guessClock = document.getElementById("guessClock");
+const guessLimit = 90_000;
+const guessUnlockNotes = 4;
+let guessRound;
+let lastGuessSong;
+
+function startGuessRound(){
+  const song = rnd(guessSongs.filter(entry=>entry !== lastGuessSong));
+  lastGuessSong = song;
+  guessRound = {song,deadline:null,miss:false};
+  const distractors = guessSongs.filter(entry=>entry !== song);
+  while(distractors.length > 2) distractors.splice(Math.floor(Math.random() * distractors.length), 1);
+  distractors.splice(Math.floor(Math.random() * (distractors.length + 1)), 0, song);
+  guessTitle.replaceChildren(new Option("选择歌名", ""), ...distractors.map(({title})=>new Option(title,title)));
+  guessTitle.disabled = guessSubmit.disabled = true;
+  guessStatus.textContent = "";
+  return song.notes.map(()=>rnd("asdfjkl")).join("");
+}
+
+function finishGuess(success){
+  S.done = true;
+  clearInterval(S.timer); S.timer = null;
+  guessTitle.disabled = guessSubmit.disabled = true;
+  guessStatus.textContent = success
+    ? `猜对了！《${guessRound.song.title}》`
+    : `时间到！答案是《${guessRound.song.title}》`;
+  textHint.textContent = "点「再猜一首」开始下一轮";
+  updateNext();
+}
+
+function updateGuessClock(){
+  if(S.done) return;
+  const remaining = guessRound.deadline === null ? guessLimit : Math.max(0, guessRound.deadline - performance.now());
+  guessClock.textContent = fmt(Math.ceil(remaining / 1000));
+  if(remaining === 0) finishGuess(false);
+}
+
+guessForm.addEventListener("submit", event=>{
+  event.preventDefault();
+  updateGuessClock();
+  if(S.done || S.pos < guessUnlockNotes || !guessTitle.value) return;
+  if(guessTitle.value === guessRound.song.title){
+    finishGuess(true);
+  }else{
+    guessStatus.textContent = "还没猜对。可以再试，或按 Esc 回到练习。";
+    guessTitle.focus();
+  }
+});
+
+function typeGuessLetter(event){
+  event.preventDefault();
+  if(event.repeat || S.pos >= S.text.length || S.done) return;
+  if(!S.t0){
+    S.t0 = Date.now();
+    guessRound.deadline = performance.now() + guessLimit;
+    S.timer = setInterval(updateStats, 100);
+  }
+  updateGuessClock();
+  if(S.done) return;
+
+  const letter = event.key.toLowerCase();
+  const correct = letter === S.text[S.pos];
+  guessRound.miss = !correct;
+  if(startAudio()) scheduleNote(correct ? guessRound.song.notes[S.pos] : 38, audio.currentTime, correct ? .3 : .12);
+  pressFinger(KEYMAP[letter]);
+  if(correct){
+    S.ok++; S.pos++;
+    if(S.pos === guessUnlockNotes){
+      guessTitle.disabled = guessSubmit.disabled = false;
+      textHint.textContent = "听出来了就选歌名，也可以再敲几个字母听更多。";
+    }
+    if(S.pos === S.text.length) textHint.textContent = "旋律已弹完，请选择歌名。";
+  }else{
+    S.err++;
+  }
+  renderText(); updateNext(); updateStats();
+}
+
+/* ── 回合控制 ────────────────────────────── */
+function newRound({keepPronunciation = false} = {}){
+  clearTimeout(nextWordLessonTimer);
+  clearInterval(S.timer); S.timer = null;
+  const level = LEVELS[S.level];
+  if(!sentenceEl.hidden && !keepPronunciation) window.speechSynthesis?.cancel();
+  if((level.words || level.guess) && previewNotes.length) stopPreview();
+  sentenceEl.hidden = !level.words;
+  textline.hidden = Boolean(level.words);
+  document.getElementById("musicControls").hidden = Boolean(level.words || level.guess);
+  document.getElementById("repeatControl").hidden = !level.placement;
+  guessForm.hidden = !level.guess;
+  document.getElementById("btnRestart").textContent = level.guess ? "再猜一首" : "换一段";
+  guessRound = null;
+  S.text = level.guess ? startGuessRound() : level.words ? startWordLesson() : genText(level);
+  S.pos = 0; S.ok = 0; S.err = 0; S.t0 = null; S.done = false;
+  S.marks = {};
+  renderText(); updateNext(); updateStats();
+  if(level.guess) textHint.textContent = "第一键开始 90 秒倒计时。敲对 4 个字母后即可选歌名。";
+  else if(!level.words && !level.placement) textHint.innerHTML = `等级 <b>${level.name}</b> · 敲第一个键开始计时`;
+}
+document.getElementById("btnRestart").onclick = ()=>newRound();
+
+/* ── 键入处理 ────────────────────────────── */
+document.addEventListener("keydown", e=>{
+  if(zoomControls.contains(e.target) && ["Enter"," ","Tab"].includes(e.key)) return;
+  if(e.target === repeatCount){
+    if(!/^[a-z;]$/i.test(e.key)) return;
+    repeatCount.blur();
+  }
+  if(e.isComposing) return;
+  if(guessForm.contains(e.target)){
+    if(e.key === "Escape"){ e.preventDefault(); e.target.blur(); }
+    return;
+  }
+  if(guessRound && e.key === "Tab") return;
+  if(e.target === songVolume && e.key.length !== 1) return;
+  if(e.target === previewButton && (e.key === " " || e.key === "Enter" || e.key === "Tab")) return;
+  if(e.target === songPicker && (e.key.length !== 1 || e.key === " ")) return;
+  if(e.key === "Tab" || e.key === "Escape"){ e.preventDefault(); newRound(); return; }
+  if(e.ctrlKey || e.metaKey || e.altKey) return;
+
+  /* 物理按键视觉反馈（含修饰键） */
+  const kEl = keyEls[e.key] || keyEls[e.key.toLowerCase()];
+  if(kEl){ kEl.classList.add("pressed"); setTimeout(()=>kEl.classList.remove("pressed"), 110); }
+
+  if(e.key.length !== 1) return;
+  const ch = e.key.toLowerCase();
+  if(guessRound){ typeGuessLetter(e); return; }
+  const placement = LEVELS[S.level].placement;
+  if(placement && e.repeat){ e.preventDefault(); return; }
+  const wordMode = LEVELS[S.level].words;
+  const melodyEnabled = !wordMode && songPicker.value;
+  if(S.done){
+    if(!melodyEnabled || e.repeat) return;
+    e.preventDefault();
+    if(e.target === songPicker || e.target === songVolume) e.target.blur();
+    newRound();
+    playNextNote();
+    pressFinger(KEYMAP[ch]);
+    return;
+  }
+  if(e.target === songPicker || e.target === songVolume) e.target.blur();
+  if(!e.repeat) pressFinger(KEYMAP[ch]);
+
+  if(!S.t0){
+    S.t0 = Date.now();
+    S.timer = setInterval(updateStats, 500);
+  }
+  e.preventDefault();
+  const want = S.text[S.pos];
+  if(placement && ch !== want){
+    S.err++;
+    S.marks[S.pos] = true;
+    renderText(); updateStats();
+    return;
+  }
+  if(placement) delete S.marks[S.pos];
+  if(melodyEnabled) playNextNote();
+  if(ch === want){ S.ok++; } else { S.err++; S.marks[S.pos] = true; }
+  S.pos++;
+  if(wordMode) pronounceCompletedWord();
+  renderText(); updateNext(); updateStats();
+
+  if(S.pos >= S.text.length){
+    S.done = true; clearInterval(S.timer); S.timer = null;
+    const acc = Math.round(S.ok/(S.ok+S.err)*100);
+    let next = melodyEnabled ? "敲任意字符键继续" : "按 <b>Tab</b> 或点「换一段」继续";
+    if(wordMode){
+      next = "即将显示下一句";
+      nextWordLessonTimer = setTimeout(()=>newRound({keepPronunciation:true}), 750);
+    }
+    document.getElementById("texthint").innerHTML =
+      `完成！<b>${acc}%</b> 正确率 · ${next}`;
+  }
+});
+
+/* ── 启动 ────────────────────────────────── */
+buildKeyboard();
+buildHands();
+setLevel(0);
+</script>
